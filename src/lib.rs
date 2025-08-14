@@ -3,8 +3,13 @@
 #[cfg(feature = "backtrace")]
 use std::backtrace::Backtrace;
 
-#[cfg(all(target_os = "linux", feature = "stream"))]
-pub mod stream_linux;
+#[cfg(all(not(target_os = "windows"), feature = "stream"))]
+/// DEPRECATED: the `stream_unix` module exposes no public items and should not be used externally.
+pub mod stream_unix;
+
+#[cfg(all(not(target_os = "windows"), feature = "stream"))]
+/// DEPRECATED: the `stream` module exposes no public items and should not be used externally.
+pub use crate::stream_unix as stream;
 
 #[cfg(feature = "stream")]
 use std::cell::RefCell;
@@ -15,10 +20,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 #[cfg(all(target_os = "windows", feature = "stream"))]
-pub mod stream_windows;
-
-#[cfg(all(test, feature = "stream"))]
-mod async_tests;
+mod stream_windows;
 
 #[derive(Debug)]
 pub struct PylonError {
@@ -74,7 +76,6 @@ pub type PylonResult<T> = Result<T, PylonError>;
 
 #[cxx::bridge(namespace = Pylon)]
 mod ffi {
-
     #[repr(u32)]
     enum TimeoutHandling {
         Return,
@@ -90,7 +91,6 @@ mod ffi {
 
     unsafe extern "C++" {
         include!("pylon/PylonIncludes.h");
-        //include!("pylon/WaitObject.h");
         include!("pylon/gige/BaslerGigECamera.h");
         include!("catcher.h");
         include!("pylon-cxx-rs.h");
@@ -105,6 +105,7 @@ mod ffi {
         type CFloatParameter;
         type CEnumParameter;
         type CCommandParameter;
+
         type MyNodeMap;
         type WaitObject;
 
@@ -144,7 +145,7 @@ mod ffi {
             grab_strategy: GrabStrategy,
         ) -> Result<()>;
         fn instant_camera_is_grabbing(camera: &UniquePtr<CInstantCamera>) -> bool;
-        #[cfg(all(target_os = "linux", feature = "stream"))]
+        #[cfg(all(not(target_os = "windows"), feature = "stream"))]
         fn instant_camera_wait_object_fd(camera: &UniquePtr<CInstantCamera>) -> i32;
         #[cfg(all(target_os = "windows", feature = "stream"))]
         fn instant_camera_wait_object(camera: &UniquePtr<CInstantCamera>) -> UniquePtr<WaitObject>;
@@ -371,10 +372,12 @@ unsafe impl Send for WaitObject {}
 /// Wrap the CInstantCamera type
 pub struct InstantCamera {
     inner: cxx::UniquePtr<ffi::CInstantCamera>,
-    #[cfg(all(target_os = "linux", feature = "stream"))]
+    #[cfg(all(not(target_os = "windows"), feature = "stream"))]
     fd: RefCell<Option<tokio::io::unix::AsyncFd<std::os::unix::io::RawFd>>>,
     #[cfg(all(target_os = "windows", feature = "stream"))]
     wait_thread: RefCell<Option<JoinHandle<()>>>,
+    /// A reference to the Pylon library. This should be the last field in the
+    /// struct so that `self._lib` is dropped after `self.inner`.
     #[allow(dead_code)]
     lib: Arc<Pylon>,
 }
@@ -583,12 +586,12 @@ unsafe impl Send for InstantCamera {}
 impl InstantCamera {
     pub fn new(lib: Arc<Pylon>, inner: cxx::UniquePtr<ffi::CInstantCamera>) -> Self {
         InstantCamera {
-            lib,
             inner,
-            #[cfg(all(target_os = "linux", feature = "stream"))]
+            #[cfg(all(not(target_os = "windows"), feature = "stream"))]
             fd: RefCell::new(None),
             #[cfg(all(target_os = "windows", feature = "stream"))]
             wait_thread: RefCell::new(None),
+            lib,
         }
     }
 
@@ -612,7 +615,7 @@ impl InstantCamera {
 
     pub fn start_grabbing(&self, options: &GrabOptions) -> PylonResult<()> {
         // we assign the waitobject fd here for using it in the stream to poll for progress
-        #[cfg(all(target_os = "linux", feature = "stream"))]
+        #[cfg(all(not(target_os = "windows"), feature = "stream"))]
         {
             if tokio::runtime::Handle::try_current().is_ok() {
                 self.fd.replace(Some(tokio::io::unix::AsyncFd::new(
@@ -642,7 +645,7 @@ impl InstantCamera {
 
     pub fn stop_grabbing(&self) -> PylonResult<()> {
         ffi::instant_camera_stop_grabbing(&self.inner).into_rust()?;
-        #[cfg(all(target_os = "linux", feature = "stream"))]
+        #[cfg(all(not(target_os = "windows"), feature = "stream"))]
         self.fd.replace(None);
 
         #[cfg(all(target_os = "windows", feature = "stream"))]
@@ -670,13 +673,14 @@ impl InstantCamera {
         .into_rust()
     }
 
-    #[cfg(all(target_os = "linux", feature = "stream"))]
+    #[cfg(all(not(target_os = "windows"), feature = "stream"))]
+    /// DEPRECATED: `get_grab_result_fd` will be made private.
     pub fn get_grab_result_fd(&self) -> PylonResult<std::os::unix::io::RawFd> {
         Ok(ffi::instant_camera_wait_object_fd(&self.inner))
     }
 
     #[cfg(all(target_os = "windows", feature = "stream"))]
-    pub fn get_grab_result_wait_object(&self) -> PylonResult<WaitObject> {
+    fn get_grab_result_wait_object(&self) -> PylonResult<WaitObject> {
         Ok(WaitObject(ffi::instant_camera_wait_object(&self.inner)))
     }
 }
