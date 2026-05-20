@@ -163,13 +163,54 @@ fn main() {
         } else {
             assert_eq!(pylon_major_version, 6);
 
-            // The following are for Pylon 6.1 and may need to be updated for other versions.
-            println!("cargo:rustc-link-lib=GenApi_gcc_v3_1_Basler_pylon");
-            println!("cargo:rustc-link-lib=GCBase_gcc_v3_1_Basler_pylon");
-            println!("cargo:rustc-link-lib=Log_gcc_v3_1_Basler_pylon");
-            println!("cargo:rustc-link-lib=MathParser_gcc_v3_1_Basler_pylon");
-            println!("cargo:rustc-link-lib=XmlParser_gcc_v3_1_Basler_pylon");
-            println!("cargo:rustc-link-lib=NodeMapData_gcc_v3_1_Basler_pylon");
+            // Pylon v6 ships its GenICam component libraries with a compiler/version suffix baked into
+            // the filename (e.g. `libGenApi_gcc_v3_1_Basler_pylon.so.1`). The suffix varies by
+            // installation, so we probe the directory for a known anchor library to extract it
+            // dynamically, then apply it to every component we need to link.
+            if pylon_major_version == 6 {
+                let anchor_prefix = "libGenApi";
+
+                eprintln!("# pylon build: searching for version 6 libraries in {:?}", lib_dir);
+
+                // Scan the lib directory for the anchor file and pull out the suffix that
+                // sits between the prefix and the `.so` extension.
+                // e.g. "libGenApi_gcc_v3_1_Basler_pylon.so.1" -> suffix "_gcc_v3_1_Basler_pylon"
+                let suffix = std::fs::read_dir(&lib_dir)
+                    .map_err(|e| eprintln!("# pylon build: failed to read directory: {}", e))
+                    .ok()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.ok())
+                    .map(|e| e.file_name().into_string().unwrap_or_default())
+                    .find(|name| name.starts_with(anchor_prefix) && name.contains(".so"))
+                    .map(|name| {
+                        let without_prefix = name.strip_prefix(anchor_prefix).unwrap_or("");
+                        let extracted = without_prefix.split(".so").next().unwrap_or("").to_string();
+                        eprintln!(
+                            "# pylon build: found '{}{}' extracted from '{}'",
+                            anchor_prefix, extracted, name
+                        );
+                        extracted
+                    });
+
+                // Apply the detected suffix to every GenICam component library and emit the
+                // corresponding Cargo link directives.
+                // e.g. suffix "_gcc_v3_1_Basler_pylon" -> links "Log_gcc_v3_1_Basler_pylon", "GCBase_gcc_v3_1_Basler_pylon", ...
+                if let Some(s) = suffix {
+                    let components = ["GenApi", "GCBase", "Log", "MathParser", "XmlParser", "NodeMapData"];
+                    for lib in &components {
+                        let full_lib_name = format!("{}{}", lib, s);
+                        eprintln!("# pylon build: linking {}...", full_lib_name);
+                        println!("cargo:rustc-link-lib={}", full_lib_name);
+                    }
+                } else {
+                    eprintln!(
+                        "# pylon build: error - no file starting with '{}' and containing '.so' found",
+                        anchor_prefix
+                    );
+                    panic!("Could not detect pylon version 6 libraries in {:?}", lib_dir);
+                }
+            }
         }
     }
 
