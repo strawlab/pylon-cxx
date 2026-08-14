@@ -89,7 +89,6 @@ mod ffi {
 
     unsafe extern "C++" {
         include!("pylon/PylonIncludes.h");
-        include!("pylon/gige/BaslerGigECamera.h");
         include!("catcher.h");
         include!("pylon-cxx-rs.h");
 
