@@ -1,3 +1,9 @@
+//! Rust wrapper of the Pylon libraries for Basler cameras.
+//!
+//! **Deprecated:** this crate is no longer developed. Use
+//! [pylon-shimload](https://crates.io/crates/pylon-shimload), the
+//! author-supported successor with a mostly compatible API, instead.
+
 #![cfg_attr(feature = "backtrace", feature(error_generic_member_access))]
 
 #[cfg(feature = "backtrace")]

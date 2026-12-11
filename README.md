@@ -4,6 +4,22 @@
 
 Rust wrapper of the Pylon libraries for Basler cameras using [CXX](https://crates.io/crates/cxx).
 
+## ⚠️ Deprecated: use `pylon-shimload` instead
+
+**This crate is deprecated.** Its author-supported successor is
+[pylon-shimload](https://github.com/strawlab/pylon-shimload)
+([crates.io](https://crates.io/crates/pylon-shimload)), and new development
+happens there.
+
+`pylon-shimload` loads Pylon at runtime through a small C ABI shim instead of
+linking the Pylon C++ libraries at compile time, so it builds without the Pylon
+SDK installed and works with different Pylon versions without recompilation.
+Its API is derived from this crate's and is mostly the same, so porting code
+from `pylon-cxx` should be straightforward.
+
+`pylon-cxx` will not receive new features. Please open new issues and pull
+requests against `pylon-shimload`.
+
 ## Platform support
 
 Windows, linux, and macOS are all tested.

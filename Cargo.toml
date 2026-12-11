@@ -1,6 +1,6 @@
 [package]
 name = "pylon-cxx"
-description = "Rust wrapper of the Pylon libraries for Basler cameras"
+description = "DEPRECATED: use pylon-shimload instead. Rust wrapper of the Pylon libraries for Basler cameras"
 license = "MIT OR Apache-2.0"
 version = "0.4.4"
 authors = [
